@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080d18"><title>ALII Battle Arena</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#080d18;color:#f4f8ff;font-family:system-ui,Arial}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;padding:12px;display:flex;flex-direction:column;justify-content:space-between}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.brand{font-weight:1000;letter-spacing:.12em;text-shadow:0 2px 12px #000}.brand span{color:#42e8ff}
+.pill,.panel{background:#091426d9;border:1px solid #34506a;border-radius:12px;padding:9px 11px;backdrop-filter:blur(8px)}
+.small{font-size:11px;color:#a9bed2}.status{font-size:12px;color:#8ff4ff}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:26px;color:#dffaff88}
+.bottom{display:flex;justify-content:space-between;align-items:end;gap:12px}
+#controls{display:flex;gap:8px;pointer-events:auto;align-items:end}
+.ctrl{width:62px;height:62px;border-radius:50%;border:1px solid #74cddd88;background:#102c42bb;color:white;font-size:22px;font-weight:bold;touch-action:none}
+.ctrl:active{background:#1c7187}
+#shoot{width:76px;height:76px;background:#78314dce;border-color:#ff8aab}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:#050914bd;backdrop-filter:blur(8px);z-index:5}
+.card{width:min(100%,420px);background:linear-gradient(145deg,#152b45,#091322);border:1px solid #42627f;border-radius:20px;padding:22px;box-shadow:0 20px 70px #0009}
+h1{font-size:34px;line-height:.95;margin:8px 0 12px;letter-spacing:-.04em}h1 span{color:#42e8ff}
+input,button{font:inherit}input{width:100%;background:#07101e;border:1px solid #3b5875;border-radius:10px;padding:12px;color:white;margin:6px 0}
+button.action{width:100%;padding:13px;border:0;border-radius:11px;background:#42e8ff;color:#06111a;font-weight:900;margin-top:8px}
+button.secondary{background:#18334d;color:#e9f7ff;border:1px solid #456783}
+.row{display:flex;gap:8px}.row>*{flex:1}.note{font-size:12px;color:#a9bed2;line-height:1.5}.hidden{display:none!important}
+#toast{position:fixed;top:75px;left:50%;transform:translateX(-50%);background:#091426ed;border:1px solid #42627f;border-radius:10px;padding:9px 13px;font-size:12px;z-index:8;display:none}
+#roomline{font-size:12px;color:#9befff;margin-top:6px}
+@media(min-width:700px){#controls{margin-right:5vw}.ctrl{width:68px;height:68px}}
+</style>
+</head>
+<body>
+<div id="game"></div><div id="cross">+</div><div id="toast"></div>
+<div id="hud">
+ <div class="top"><div><div class="brand">ALII <span>BATTLE ARENA</span></div><div class="small">SQUAD PROTOTYPE · 3D</div></div><div class="pill"><div class="small">PEMAIN</div><b id="count">1 / 4</b><div id="roomline">Belum masuk room</div></div></div>
+ <div class="bottom"><div class="panel"><div class="small">HP</div><b id="hp">100</b><div class="small" id="hint">Gerak untuk mula</div></div>
+ <div id="controls"><button class="ctrl" id="left">◀</button><button class="ctrl" id="forward">▲</button><button class="ctrl" id="back">▼</button><button class="ctrl" id="right">▶</button><button class="ctrl" id="shoot">●</button></div></div>
+</div>
+<div id="menu"><div class="card">
+ <div class="small" style="letter-spacing:.25em;color:#42e8ff;font-weight:800">ANDROID · ONLINE SQUAD</div>
+ <h1>ALII<br><span>BATTLE ARENA</span></h1>
+ <p class="note">Prototaip 3D boleh dimainkan. Cipta room dan kongsi kod dengan sehingga 3 kawan. Untuk main online dari telefon berbeza, hoskan server projek ini dan masukkan alamat server di bawah.</p>
+ <label class="small" for="name">NAMA PEMAIN</label><input id="name" maxlength="16" value="Player ALII" autocomplete="nickname">
+ <label class="small" for="server">ALAMAT SERVER WEBSOCKET</label><input id="server" placeholder="ws://IP-SERVER:8080 atau wss://domain-anda">
+ <div class="row"><button class="action" id="create">CIPTA ROOM</button><button class="action secondary" id="join">JOIN ROOM</button></div>
+ <input id="room" maxlength="6" placeholder="KOD ROOM (contoh: A7K2)">
+ <button class="action secondary" id="solo">MAIN LATIHAN OFFLINE</button>
+ <p class="note" id="connectnote">Status: belum disambungkan. Room online memerlukan server aktif.</p>
+ </div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const root=document.querySelector('#game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x91b9cf);scene.fog=new THREE.Fog(0x91b9cf,35,115);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,180);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdff5ff,0x42523b,2.0));
+const sun=new THREE.DirectionalLight(0xfff0d7,2.5);sun.position.set(-20,35,15);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(color,roughness=.85)=>new THREE.MeshStandardMaterial({color,roughness});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(150,150),mat(0x557b58));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(100,50,0x567b70,0x66856e);grid.position.y=.02;scene.add(grid);
+const obstacles=[];
+function block(x,z,w,h,d,color){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,h/2,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);obstacles.push({x,z,w,d});return m}
+for(let i=0;i<26;i++){let x=(Math.random()-.5)*75,z=(Math.random()-.5)*75;if(Math.abs(x)<9&&Math.abs(z)<9)continue;block(x,z,2+Math.random()*4,1.5+Math.random()*4,2+Math.random()*4,[0x7a6653,0x596c72,0x897e65][i%3])}
+for(let i=0;i<18;i++){let x=(Math.random()-.5)*100,z=(Math.random()-.5)*100;if(Math.abs(x)<12&&Math.abs(z)<12)continue;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.3,2.4,7),mat(0x59452e));trunk.position.set(x,1.2,z);trunk.castShadow=true;scene.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4,3.5,7),mat(0x245b43));crown.position.set(x,3.5,z);crown.castShadow=true;scene.add(crown)}
+const floorRing=new THREE.Mesh(new THREE.RingGeometry(27.7,28,80),new THREE.MeshBasicMaterial({color:0x42e8ff,side:THREE.DoubleSide}));floorRing.rotation.x=-Math.PI/2;floorRing.position.y=.06;scene.add(floorRing);
+function makePlayer(color=0x26d9ef){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,4,8),mat(color,.5));body.position.y=1.05;body.castShadow=true;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),mat(0xe0b99a));head.position.y=1.9;head.castShadow=true;g.add(head);const pack=new THREE.Mesh(new THREE.BoxGeometry(.65,.7,.28),mat(0x263b4c));pack.position.set(0,1.05,-.42);g.add(pack);scene.add(g);return g}
+const me=makePlayer();me.position.set(0,0,0);
+const remote=new Map();let ws=null,roomCode='',online=false,playerId='local',keys={},hp=100,shots=[],lastShot=0;
+function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',2300)}
+function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
+function connect(action){const url=document.querySelector('#server').value.trim();if(!url){toast('Masukkan alamat server dahulu.');return}
+ document.querySelector('#connectnote').textContent='Menyambung ke server…';
+ try{ws=new WebSocket(url)}catch(e){toast('Alamat server tidak sah.');return}
+ ws.onopen=()=>{online=true;send({type:action,name:playerName(),room:document.querySelector('#room').value.trim().toUpperCase()});document.querySelector('#connectnote').textContent='Disambungkan ke server.';document.querySelector('#menu').classList.add('hidden')};
+ ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
+ if(m.type==='joined'){roomCode=m.room;playerId=m.id;document.querySelector('#roomline').textContent='ROOM '+roomCode;toast('Berjaya masuk room '+roomCode);updateCount(m.players)}
+ if(m.type==='state'){updateCount(m.players.length);const ids=new Set();m.players.forEach(p=>{if(p.id===playerId)return;ids.add(p.id);let g=remote.get(p.id);if(!g){g=makePlayer(0xffbd5a);remote.set(p.id,g)}g.position.set(p.x,0,p.z);g.rotation.y=p.rot||0});for(const [id,g] of remote)if(!ids.has(id)){scene.remove(g);remote.delete(id)}}
+ if(m.type==='error')toast(m.message||'Ralat room')}
+ ws.onclose=()=>{online=false;document.querySelector('#connectnote').textContent='Server terputus.';toast('Sambungan server terputus.')}
+ ws.onerror=()=>{document.querySelector('#connectnote').textContent='Gagal sambung. Semak server dan alamat.'}
+}
+function updateCount(n){document.querySelector('#count').textContent=(n||1)+' / 4'}
+function playerName(){return document.querySelector('#name').value.trim()||'Player'}
+document.querySelector('#create').onclick=()=>connect('create');document.querySelector('#join').onclick=()=>{if(!document.querySelector('#room').value.trim()){toast('Masukkan kod room kawan.');return}connect('join')};
+document.querySelector('#solo').onclick=()=>{document.querySelector('#menu').classList.add('hidden');toast('Mode latihan offline bermula')};
+function bind(id,key){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[key]=false))}
+bind('left','a');bind('right','d');bind('forward','w');bind('back','s');
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true});addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+function shoot(){const now=performance.now();if(now-lastShot<330)return;lastShot=now;const dir=new THREE.Vector3(0,0,-1).applyQuaternion(me.quaternion);const b=new THREE.Mesh(new THREE.SphereGeometry(.11,8,8),new THREE.MeshBasicMaterial({color:0x9ff8ff}));b.position.copy(me.position).add(new THREE.Vector3(0,1.4,0)).add(dir);scene.add(b);shots.push({mesh:b,dir,life:65})}
+document.getElementById('shoot').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});
+const clock=new THREE.Clock();let sendTimer=0;
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);let move=new THREE.Vector3((keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),0,(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0));
+ if(move.lengthSq()>0){move.normalize();me.position.addScaledVector(move,dt*8);me.rotation.y=Math.atan2(-move.x,-move.z)}
+ me.position.x=THREE.MathUtils.clamp(me.position.x,-48,48);me.position.z=THREE.MathUtils.clamp(me.position.z,-48,48);
+ camera.position.lerp(new THREE.Vector3(me.position.x,me.position.y+7,me.position.z+10),.09);camera.lookAt(me.position.x,me.position.y+1,me.position.z-2);
+ shots=shots.filter(b=>{b.mesh.position.addScaledVector(b.dir,dt*34);b.life--;if(b.life<=0){scene.remove(b.mesh);return false}return true});
+ sendTimer+=dt;if(online&&sendTimer>.08){sendTimer=0;send({type:'move',x:me.position.x,z:me.position.z,rot:me.rotation.y})}
+ renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
